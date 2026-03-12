@@ -1,6 +1,6 @@
 /// ai_service.dart
-/// Handles all OpenAI API communication for MindDesk AI.
-/// Uses the OpenAI Chat Completions API (gpt-3.5-turbo).
+/// Handles all AI API communication for MindDesk AI.
+/// Uses the Groq API (Llama 3) via OpenAI-compatible endpoints.
 ///
 /// Features:
 ///   - AI assistant chat
@@ -60,11 +60,11 @@ class AiService {
           return await _callOpenAI(messages, retryCount: retryCount + 1);
         }
         throw Exception(
-          'OpenAI rate limit reached. Your free quota may be exhausted.\n'
-          'Add billing at platform.openai.com/billing to continue.',
+          'Groq rate limit reached. Your free quota may be exhausted.\n'
+          'Check your usage at console.groq.com to continue.',
         );
       } else if (response.statusCode == 503) {
-        throw Exception('OpenAI servers are busy. Please try again shortly.');
+        throw Exception('Groq servers are busy. Please try again shortly.');
       } else {
         try {
           final errorData = jsonDecode(response.body);
@@ -119,7 +119,7 @@ class AiService {
     final messages = [
       {
         'role': 'system',
-        'content': 'You are a helpful study assistant. Summarize academic content clearly and concisely.',
+        'content': AppConstants.aiSystemPrompt,
       },
       {
         'role': 'user',
@@ -144,7 +144,7 @@ class AiService {
       {
         'role': 'system',
         'content':
-            'You are a study assistant. Generate flashcard question-answer pairs. '
+            '${AppConstants.aiSystemPrompt} '
             'Always respond with ONLY a valid JSON array, no extra text.',
       },
       {
@@ -177,6 +177,71 @@ class AiService {
           .toList();
     } catch (e) {
       throw Exception('Failed to parse flashcard response. Please try again.');
+    }
+  }
+
+  // ─── Task Plan Generation ─────────────────────────────────────────────
+  /// Generates a structured task list from the given context.
+  Future<List<Map<String, String>>> generateTaskPlan(String context) async {
+    final messages = [
+      {
+        'role': 'system',
+        'content': '${AppConstants.aiSystemPrompt} Respond ONLY with a valid JSON array.',
+      },
+      {
+        'role': 'user',
+        'content': AppConstants.taskPlanPrompt + context,
+      },
+    ];
+
+    final response = await _callOpenAI(messages);
+    try {
+      String jsonString = response;
+      if (response.contains('```')) {
+        final regex = RegExp(r'\[.*?\]', dotAll: true);
+        final match = regex.firstMatch(response);
+        jsonString = match?.group(0) ?? '[]';
+      }
+      final List<dynamic> parsed = jsonDecode(jsonString);
+      return parsed.map<Map<String, String>>((item) => {
+        'title': item['title']?.toString() ?? '',
+        'description': item['description']?.toString() ?? '',
+      }).toList();
+    } catch (e) {
+      throw Exception('Failed to parse task plan. Please try again.');
+    }
+  }
+
+  // ─── Chat Note Generation ─────────────────────────────────────────────
+  /// Summarizes a chat conversation into a formal note format.
+  Future<Map<String, String>> generateChatNote(List<Map<String, String>> history) async {
+    final historyText = history.map((m) => "${m['role']}: ${m['content']}").join('\n');
+    final messages = [
+      {
+        'role': 'system',
+        'content': '${AppConstants.aiSystemPrompt} Respond ONLY with a valid JSON object.',
+      },
+      {
+        'role': 'user',
+        'content': AppConstants.chatNotePrompt + historyText,
+      },
+    ];
+
+    final response = await _callOpenAI(messages);
+    try {
+      String jsonString = response;
+      if (response.contains('```')) {
+        final regex = RegExp(r'\{.*?\}', dotAll: true);
+        final match = regex.firstMatch(response);
+        jsonString = match?.group(0) ?? '{}';
+      }
+      final Map<String, dynamic> parsed = jsonDecode(jsonString);
+      return {
+        'title': parsed['title']?.toString() ?? 'Study Summary',
+        'content': parsed['content']?.toString() ?? '',
+      };
+    } catch (e) {
+      throw Exception('Failed to parse chat note. Please try again.');
     }
   }
 }

@@ -23,6 +23,7 @@ class AiChatScreen extends StatefulWidget {
 class _AiChatScreenState extends State<AiChatScreen> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
+  String? _activeSourceTitle;
 
   // Uses the centralized Groq API key from api_keys.dart
   // ➡  Go to lib/core/constants/api_keys.dart and paste your Groq key there
@@ -34,8 +35,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
     // Load chat history from Firestore when screen opens
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final userId = context.read<AuthProvider>().user?.uid;
+      final chatProvider = context.read<ChatProvider>();
+      
       if (userId != null) {
-        context.read<ChatProvider>().loadChatHistory(userId);
+        chatProvider.loadChatHistory(userId);
+      }
+
+      // Check for pending context from other screens
+      if (chatProvider.pendingInitialPrompt != null) {
+        _messageController.text = chatProvider.pendingInitialPrompt!;
+        if (chatProvider.pendingSourceTitle != null) {
+           _activeSourceTitle = chatProvider.pendingSourceTitle;
+        }
+        chatProvider.clearInitialPrompt();
       }
     });
   }
@@ -61,6 +73,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           userId: userId,
           message: message,
           aiService: _aiService,
+          sourceTitle: _activeSourceTitle,
         );
 
     // Scroll to bottom after message is added
@@ -112,19 +125,21 @@ class _AiChatScreenState extends State<AiChatScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'AI Assistant',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                Text(
+                  _activeSourceTitle != null ? 'Chatting about...' : 'AI Assistant',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  'Powered by Groq (Llama 3)',
+                  _activeSourceTitle ?? 'Powered by Groq (Llama 3)',
                   style: TextStyle(
                     fontSize: 11,
                     color: isDark
                         ? AppColors.textSecondaryDark
                         : AppColors.textSecondaryLight,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: _activeSourceTitle != null ? FontWeight.w600 : FontWeight.w400,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -206,6 +221,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   ),
           ),
 
+          // ── Suggestion Chips (Discovery) ───────────────────────────
+          if (chatProvider.messages.isNotEmpty)
+            _buildSuggestionChips(),
+
           // ── Message Input ───────────────────────────────────────────
           _buildMessageInput(theme, chatProvider, isDark),
         ],
@@ -213,81 +232,122 @@ class _AiChatScreenState extends State<AiChatScreen> {
     );
   }
 
+  // ─── Suggestion Chips ────────────────────────────────────────────────
+  Widget _buildSuggestionChips() {
+    final List<Map<String, dynamic>> suggestions = [
+      {'label': '📄 Summarize PDF', 'query': 'Summarize the content of my uploaded PDF'},
+      {'label': '📚 Create Flashcards', 'query': 'Create flashcards based on the document'},
+      {'label': '📅 Study Plan', 'query': 'Prepare a study plan for this topic'},
+      {'label': '📝 Save as Note', 'query': 'Save this conversation as a note'},
+    ];
+
+    return Container(
+      height: 40,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: suggestions.length,
+        itemBuilder: (context, index) {
+          final s = suggestions[index];
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ActionChip(
+              label: Text(s['label'], style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              onPressed: () {
+                _messageController.text = s['query'];
+                _sendMessage();
+              },
+              backgroundColor: AppColors.primary.withOpacity(0.05),
+              side: BorderSide(color: AppColors.primary.withOpacity(0.1)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   // ─── Welcome Screen ───────────────────────────────────────────────────
   Widget _buildWelcomeScreen(ThemeData theme) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: AppColors.primaryLight,
-                shape: BoxShape.circle,
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 80,
+                height: 80,
+                decoration: const BoxDecoration(
+                  color: AppColors.primaryLight,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.smart_toy_rounded,
+                  color: AppColors.primary,
+                  size: 40,
+                ),
               ),
-              child: const Icon(
-                Icons.smart_toy_rounded,
-                color: AppColors.primary,
-                size: 40,
+              const SizedBox(height: 20),
+              Text(
+                'MindDesk AI Assistant',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
               ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'MindDesk AI Assistant',
-              style: theme.textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Ask me anything about your studies!\nI can help explain concepts, summarize topics, and create study plans.',
-              style: theme.textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 28),
+              const SizedBox(height: 8),
+              Text(
+                'Ask me anything about your studies!\nI can help explain concepts, summarize topics, and create study plans.',
+                style: theme.textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 28),
 
-            // Suggested questions
-            ..._suggestedQuestions.map((q) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GestureDetector(
-                    onTap: () {
-                      _messageController.text = q;
-                      _sendMessage();
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.primary.withOpacity(0.2),
+              // Suggested questions
+              ..._suggestedQuestions.map((q) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: InkWell(
+                      onTap: () {
+                        _messageController.text = q;
+                        _sendMessage();
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight.withOpacity(0.5),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.primary.withOpacity(0.1),
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        q,
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
+                        child: Text(
+                          q,
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                )),
-          ],
+                  )),
+            ],
+          ),
         ),
       ),
     );
   }
 
   static const List<String> _suggestedQuestions = [
-    '💡 Explain the concept of machine learning',
-    '📝 Help me create a study schedule',
-    '🔍 What are the key differences between SQL and NoSQL?',
-    '📊 Summarize the basics of data structures',
+    '📄 Summarize the content of my uploaded PDF',
+    '📚 Create flashcards based on the document',
+    '📅 Generate a study task plan for this topic',
+    '📝 Save our discussion as a formal note',
   ];
 
   // ─── Message Input ────────────────────────────────────────────────────

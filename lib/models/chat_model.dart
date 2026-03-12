@@ -8,6 +8,8 @@ class ChatModel {
   final String message;   // The user's message
   final String response;  // The AI's response
   final DateTime timestamp;
+  final String? contextSource; // e.g., 'PDF', 'GENERAL'
+  final String? sourceDocument; // e.g., 'Introduction_to_AI.pdf'
 
   const ChatModel({
     required this.id,
@@ -15,6 +17,8 @@ class ChatModel {
     required this.message,
     required this.response,
     required this.timestamp,
+    this.contextSource,
+    this.sourceDocument,
   });
 
   // ─── Factory: Build from Firestore document ───────────────────────────
@@ -27,6 +31,8 @@ class ChatModel {
       timestamp: map['timestamp'] != null
           ? DateTime.fromMillisecondsSinceEpoch(map['timestamp'])
           : DateTime.now(),
+      contextSource: map['contextSource'] as String?,
+      sourceDocument: map['sourceDocument'] as String?,
     );
   }
 
@@ -37,6 +43,8 @@ class ChatModel {
       'message': message,
       'response': response,
       'timestamp': timestamp.millisecondsSinceEpoch,
+      'contextSource': contextSource,
+      'sourceDocument': sourceDocument,
     };
   }
 }

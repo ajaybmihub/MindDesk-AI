@@ -20,5 +20,5 @@ class ApiKeys {
 
   /// Your Groq API key.
   /// Get it free at: https://console.groq.com → API Keys
-  static const String groqApiKey = 'YOUR_GROQ_API_KEY_HERE';
+  static const String groqApiKey = 'Groq API key';
 }

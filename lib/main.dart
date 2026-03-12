@@ -15,7 +15,7 @@
 ///
 /// State Management: Provider (ChangeNotifier)
 /// Backend:          Firebase (Auth + Firestore + Storage)
-/// AI:               OpenAI API (GPT-3.5-turbo)
+/// AI:               Groq API (Llama 3.1)
 
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -29,10 +29,15 @@ import 'providers/task_provider.dart';
 import 'providers/note_provider.dart';
 import 'providers/flashcard_provider.dart';
 import 'providers/chat_provider.dart';
+import 'providers/library_provider.dart';
+import 'providers/learning_tracker_provider.dart';
 import 'features/splash/splash_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/forgot_password_screen.dart';
 import 'features/main_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
+import 'features/library/pdf_viewer_screen.dart';
+import 'features/dashboard/learning_tracker_screen.dart';
 
 // ─── App Entry Point ─────────────────────────────────────────────────────
 void main() async {
@@ -64,6 +69,8 @@ class MindDeskApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => NoteProvider()),
         ChangeNotifierProvider(create: (_) => FlashcardProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
+        ChangeNotifierProvider(create: (_) => LibraryProvider()),
+        ChangeNotifierProvider(create: (_) => LearningTrackerProvider()),
       ],
       child: MaterialApp(
         title: AppConstants.appName,
@@ -74,9 +81,12 @@ class MindDeskApp extends StatelessWidget {
         initialRoute: AppConstants.routeSplash,
         routes: {
           AppConstants.routeSplash: (_) => const SplashScreen(),
+          AppConstants.routeOnboarding: (_) => const OnboardingScreen(),
           AppConstants.routeLogin: (_) => const LoginScreen(),
           AppConstants.routeForgotPassword: (_) => const ForgotPasswordScreen(),
           AppConstants.routeMain: (_) => const MainScreen(),
+          AppConstants.routePdfViewer: (_) => const PdfViewerScreen(),
+          AppConstants.routeLearningTracker: (_) => const LearningTrackerScreen(),
         },
       ),
     );

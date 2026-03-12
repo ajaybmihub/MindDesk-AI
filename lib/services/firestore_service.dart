@@ -14,6 +14,8 @@ import '../models/task_model.dart';
 import '../models/note_model.dart';
 import '../models/flashcard_model.dart';
 import '../models/chat_model.dart';
+import '../models/pdf_document_model.dart';
+import '../models/learning_log_model.dart';
 import '../core/constants/app_constants.dart';
 
 class FirestoreService {
@@ -184,5 +186,53 @@ class FirestoreService {
       batch.delete(doc.reference);
     }
     await batch.commit();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // PDF LIBRARY & LEARNING ENGINE
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Streams PDF documents uploaded by the user.
+  Stream<List<PdfDocumentModel>> getPdfs(String userId) {
+    return _db
+        .collection(AppConstants.colPdfs)
+        .where('userId', isEqualTo: userId)
+        .orderBy('uploadedAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs
+            .map((doc) => PdfDocumentModel.fromFirestore(doc.data(), doc.id))
+            .toList());
+  }
+
+  /// Adds a PDF document entry.
+  Future<String> addPdfDocument(PdfDocumentModel pdf) async {
+    final doc = await _db.collection(AppConstants.colPdfs).add(pdf.toFirestore());
+    return doc.id;
+  }
+
+  /// Deletes a PDF metadata document
+  Future<void> deletePdf(String docId) async {
+    await _db.collection(AppConstants.colPdfs).doc(docId).delete();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // LEARNING TRACKER
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Log a learning activity.
+  Future<void> logActivity(LearningLogModel log) async {
+    await _db.collection(AppConstants.colLearningLogs).add(log.toFirestore());
+  }
+
+  /// Streams learning logs.
+  Stream<List<LearningLogModel>> getLearningLogs(String userId) {
+    return _db
+        .collection(AppConstants.colLearningLogs)
+        .where('userId', isEqualTo: userId)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs
+            .map((doc) => LearningLogModel.fromFirestore(doc.data(), doc.id))
+            .toList());
   }
 }

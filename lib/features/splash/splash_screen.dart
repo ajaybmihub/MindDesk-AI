@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/constants/app_constants.dart';
@@ -60,6 +61,18 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     if (!mounted) return;
+
+    // Stage 3: Check if it's the first time
+    final prefs = await SharedPreferences.getInstance();
+    final bool isFirstTime = prefs.getBool('isFirstTime') ?? true;
+
+    if (!mounted) return;
+
+    if (isFirstTime) {
+      debugPrint('SplashScreen: First time user, going to Onboarding');
+      Navigator.pushReplacementNamed(context, AppConstants.routeOnboarding);
+      return;
+    }
 
     // Route based on final resolved status
     if (authProvider.isAuthenticated) {

@@ -1,9 +1,8 @@
 /// flashcard_screen.dart — Final Optimized Version
-/// Fixes:
-///   1. Lag: Removed awaits from UI buttons (Optimistic UI).
-///   2. Bugs: Fixed progress header sync on completion.
-///   3. UI: Premium completion screen with stats.
-///   4. Feature: Reset progress option.
+/// Features:
+///   1. Lag-free Review: Optimized with provider methods.
+///   2. SMART Review: Easy / Good / Hard logic.
+///   3. Premium UI: Modern feedback colors and session stats.
 
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -90,11 +89,6 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
             tooltip: 'Generate from Notes',
             onPressed: () => _showGenerateDialog(context),
           ),
-          IconButton(
-            icon: const Icon(Icons.add_rounded),
-            tooltip: 'Add Flashcard',
-            onPressed: () => _showAddFlashcardDialog(context),
-          ),
         ],
       ),
       body: flashProvider.isLoading
@@ -117,7 +111,6 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                     if (_currentIndex < cards.length)
                       _ActionButtons(
                         card: cards[_currentIndex],
-                        total: cards.length,
                         onNext: () => _nextCard(cards.length),
                       ),
                     const SizedBox(height: 24),
@@ -142,16 +135,9 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
           children: [
             const Text('🏆', style: TextStyle(fontSize: 80)),
             const SizedBox(height: 24),
-            const Text(
-              'Session Complete!',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-            ),
+            const Text('Session Complete!', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
-            Text(
-              'You\'ve reached the end of your card deck. Keep practicing to achieve 100% mastery.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[600], height: 1.5),
-            ),
+            Text('You\'ve reached the end of your deck. Keep practicing!', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey[600], height: 1.5)),
             const SizedBox(height: 32),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -165,10 +151,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
               width: double.infinity,
               height: 56,
               child: ElevatedButton(
-                onPressed: () => setState(() {
-                  _currentIndex = 0;
-                  _showingAnswer = false;
-                }),
+                onPressed: () => setState(() { _currentIndex = 0; _showingAnswer = false; }),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -193,24 +176,11 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
             const SizedBox(height: 16),
             const Text('No Flashcards Yet', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            const Text('Create cards manually or generate them from your notes using AI.', textAlign: TextAlign.center),
+            const Text('Generate study cards from your notes using AI.', textAlign: TextAlign.center),
             const SizedBox(height: 28),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _showAddFlashcardDialog(context),
-                    child: const Text('Manual'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => _showGenerateDialog(context),
-                    child: const Text('Generate AI'),
-                  ),
-                ),
-              ],
+            ElevatedButton(
+              onPressed: () => _showGenerateDialog(context),
+              child: const Text('Generate from Notes'),
             ),
           ],
         ),
@@ -218,7 +188,6 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
     );
   }
 
-  // ─── Dialogs ──────────────────────────────────────────────────────────
   void _showDeleteDialog(BuildContext context, FlashcardModel card) {
     showDialog(
       context: context,
@@ -234,42 +203,6 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
             },
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showAddFlashcardDialog(BuildContext context) {
-    final qController = TextEditingController();
-    final aController = TextEditingController();
-    final userId = context.read<AuthProvider>().user!.uid;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('New Flashcard'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: qController, decoration: const InputDecoration(labelText: 'Question'), maxLines: 2),
-            const SizedBox(height: 12),
-            TextField(controller: aController, decoration: const InputDecoration(labelText: 'Answer'), maxLines: 2),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              if (qController.text.isEmpty || aController.text.isEmpty) return;
-              await context.read<FlashcardProvider>().addFlashcard(
-                    userId: userId,
-                    question: qController.text.trim(),
-                    answer: aController.text.trim(),
-                  );
-              if (mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Add Card'),
           ),
         ],
       ),
@@ -320,48 +253,35 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
   }
 }
 
-// ─── Sub-Widgets ───────────────────────────────────────────────────────
-
 class _ProgressHeader extends StatelessWidget {
   final int currentIndex;
   const _ProgressHeader({required this.currentIndex});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final total = context.select<FlashcardProvider, int>((p) => p.flashcards.length);
     final mastery = context.select<FlashcardProvider, double>((p) => p.progressPercent);
-    
-    // Correctly show session progress (1/3, 2/3, etc)
-    final sessionDisplay = currentIndex >= total ? total : currentIndex + 1;
-    final sessionProgress = total == 0 ? 0.0 : (currentIndex / total).clamp(0.0, 1.0);
+    final displayIndex = currentIndex >= total ? total : currentIndex + 1;
+    final progress = total == 0 ? 0.0 : (currentIndex / total).clamp(0.0, 1.0);
 
     return Container(
       padding: const EdgeInsets.all(20),
-      color: theme.brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white,
+      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white,
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Card $sessionDisplay of $total', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text('Card $displayIndex of $total', style: const TextStyle(fontWeight: FontWeight.w700)),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(color: AppColors.success.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
                 child: Text('Mastery: ${(mastery * 100).toInt()}%', style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 11)),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: sessionProgress,
-              minHeight: 6,
-              backgroundColor: Colors.grey.withOpacity(0.1),
-              valueColor: const AlwaysStoppedAnimation(AppColors.primary),
-            ),
-          ),
+          LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: Colors.grey.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
         ],
       ),
     );
@@ -378,31 +298,25 @@ class _FlipCardArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: GestureDetector(
-          onTap: onTap,
-          onLongPress: () => onLongPress(card),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: showingAnswer ? math.pi : 0),
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeOutBack,
-            builder: (context, value, child) {
-              final isBack = value > math.pi / 2;
-              return Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.identity()..setEntry(3, 2, 0.001)..rotateY(value),
-                child: isBack
-                    ? Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()..rotateY(math.pi),
-                        child: _CardFace(label: 'ANSWER', content: card.answer, color: AppColors.primary, isAnswer: true),
-                      )
-                    : _CardFace(label: 'QUESTION', content: card.question, color: AppColors.accent, isAnswer: false),
-              );
-            },
-          ),
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: () => onLongPress(card),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: showingAnswer ? math.pi : 0),
+          duration: const Duration(milliseconds: 300),
+          builder: (context, value, child) {
+            final isBack = value > math.pi / 2;
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()..setEntry(3, 2, 0.001)..rotateY(value),
+              child: isBack
+                  ? Transform(alignment: Alignment.center, transform: Matrix4.identity()..rotateY(math.pi),
+                      child: _CardFace(label: 'ANSWER', content: card.answer, color: AppColors.primary, isAnswer: true))
+                  : _CardFace(label: 'QUESTION', content: card.question, color: AppColors.accent, isAnswer: false),
+            );
+          },
         ),
       ),
     );
@@ -420,34 +334,17 @@ class _CardFace extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [BoxShadow(color: color.withOpacity(0.2), blurRadius: 15, offset: const Offset(0, 8))],
-      ),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(32)),
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(20)),
-            child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 10, letterSpacing: 1.5)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(12)),
+            child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 10)),
           ),
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                child: Text(
-                  content,
-                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700, height: 1.4),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ),
-          Text(
-            isAnswer ? 'Tap to see question' : 'Tap to see answer',
-            style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12),
-          ),
+          Expanded(child: Center(child: SingleChildScrollView(child: Text(content, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold), textAlign: TextAlign.center)))),
+          Text(isAnswer ? 'Tap to see question' : 'Tap to see answer', style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 11)),
         ],
       ),
     );
@@ -456,46 +353,45 @@ class _CardFace extends StatelessWidget {
 
 class _ActionButtons extends StatelessWidget {
   final FlashcardModel card;
-  final int total;
   final VoidCallback onNext;
-  const _ActionButtons({required this.card, required this.total, required this.onNext});
+  const _ActionButtons({required this.card, required this.onNext});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () {
-                context.read<FlashcardProvider>().markForReview(card.id); // No await = no lag
-                onNext();
-              },
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Colors.orange, width: 2),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              child: const Text('Review Later', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: ElevatedButton(
-              onPressed: () {
-                context.read<FlashcardProvider>().markAsKnown(card.id); // Optimistic UI
-                onNext();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.success,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              child: const Text('Known', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ),
+          _ReviewBtn(label: 'HARD', color: Colors.orange, onPressed: () { context.read<FlashcardProvider>().markForReview(card.id); onNext(); }),
+          const SizedBox(width: 8),
+          _ReviewBtn(label: 'GOOD', color: Colors.blueAccent, onPressed: () { context.read<FlashcardProvider>().markForReview(card.id); onNext(); }),
+          const SizedBox(width: 8),
+          _ReviewBtn(label: 'EASY', color: AppColors.success, onPressed: () { context.read<FlashcardProvider>().markAsKnown(card.id); onNext(); }),
         ],
+      ),
+    );
+  }
+}
+
+class _ReviewBtn extends StatelessWidget {
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+  const _ReviewBtn({required this.label, required this.color, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 0,
+        ),
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
       ),
     );
   }
@@ -512,8 +408,7 @@ class _StatColumn extends StatelessWidget {
     return Column(
       children: [
         Text(value, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: color)),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey)),
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ],
     );
   }

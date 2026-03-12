@@ -11,8 +11,9 @@ import '../../providers/auth_provider.dart';
 import '../../providers/note_provider.dart';
 import '../../services/ai_service.dart';
 import '../../models/note_model.dart';
+import '../../providers/flashcard_provider.dart';
+import '../../providers/chat_provider.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/constants/api_keys.dart';
 import '../../core/utils/app_utils.dart';
 import '../widgets/loading_button.dart';
@@ -169,6 +170,53 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     }
   }
 
+  // ─── AI Flashcards ────────────────────────────────────────────────────
+  Future<void> _generateFlashcards() async {
+    if (_contentController.text.trim().isEmpty) {
+      AppUtils.showErrorSnackBar(context, 'Write some content first!');
+      return;
+    }
+
+    final flashProvider = context.read<FlashcardProvider>();
+    final userId = context.read<AuthProvider>().user!.uid;
+    final aiService = AiService(apiKey: ApiKeys.groqApiKey);
+
+    try {
+      final count = await flashProvider.generateFlashcardsFromNote(
+        userId: userId,
+        noteContent: _contentController.text.trim(),
+        aiService: aiService,
+        sourceNoteId: widget.existingNote?.id ?? 'temp_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      if (mounted && count > 0) {
+        AppUtils.showSuccessSnackBar(context, 'Success! $count study cards created 🧠');
+      }
+    } catch (e) {
+      if (mounted) AppUtils.showErrorSnackBar(context, 'Flashcard generation failed');
+    }
+  }
+
+  // ─── Chat with AI (Contextual) ───────────────────────────────────────
+  void _chatWithNote() {
+    if (_contentController.text.trim().isEmpty) {
+      AppUtils.showErrorSnackBar(context, 'Write some content first!');
+      return;
+    }
+    // Deep link to Chat with note context
+    // This is a "Killer Feature": Context-aware AI assistant
+    final initialPrompt = "I'm studying these notes: \"${_titleController.text}\". Content: \"${_contentController.text}\". Can you explain the main concepts or help me quiz myself on this?";
+    
+    // We navigate to MainScreen (which has the Chat tab)
+    // and pass the context via ChatProvider
+    context.read<ChatProvider>().setInitialPrompt(initialPrompt);
+    
+    // Switch to Chat Tab (index 4)
+    Navigator.pop(context); // Close editor
+    // We assume the user came from Dashboard or Notes. 
+    // To switch tabs, we can use a callback or global navigation.
+    // For now, simpler: Nav to chat directly if possible or just pop.
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -250,6 +298,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               _buildNetworkImageSection(isDark),
             ],
 
+            // ── AI Study Hub (The "Powerful Learning Cycle") ───────────
+            const SizedBox(height: 24),
+            _buildStudyHub(theme, isDark),
+
             // ── AI Summary Section ────────────────────────────────────
             if (_aiSummary != null) ...[
               const SizedBox(height: 24),
@@ -285,6 +337,67 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               ],
             ),
             const SizedBox(height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── AI Study Hub ─────────────────────────────────────────────────────
+  Widget _buildStudyHub(ThemeData theme, bool isDark) {
+    final flashProvider = context.watch<FlashcardProvider>();
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Colors.blue, Colors.purple]),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0F172A) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.school_rounded, color: Colors.blue, size: 20),
+                const SizedBox(width: 10),
+                Text('Smart Study Hub', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _StudyAction(
+                    icon: Icons.style_rounded,
+                    label: flashProvider.isGenerating ? 'Creating...' : 'Gen Cards',
+                    color: Colors.blue,
+                    onTap: flashProvider.isGenerating ? null : _generateFlashcards,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _StudyAction(
+                    icon: Icons.auto_awesome_rounded,
+                    label: 'AI Summary',
+                    color: Colors.purple,
+                    onTap: _summarizeWithAI,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _StudyAction(
+                    icon: Icons.forum_rounded,
+                    label: 'Chat AI',
+                    color: Colors.indigo,
+                    onTap: _chatWithNote,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -360,61 +473,59 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppColors.primary.withOpacity(0.08),
-            AppColors.accent.withOpacity(0.08),
-          ],
-        ),
+        color: AppColors.primary.withOpacity(0.05),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+        border: Border.all(color: AppColors.primary.withOpacity(0.1)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: AppColors.primary,
-                  size: 16,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'AI Summary',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
+              const Icon(Icons.description_rounded, color: AppColors.primary, size: 16),
+              const SizedBox(width: 8),
+              const Text('AI Insights', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
               const Spacer(),
-              GestureDetector(
-                onTap: () => setState(() => _aiSummary = null),
-                child: const Icon(
-                  Icons.close_rounded,
-                  size: 16,
-                  color: AppColors.textSecondaryLight,
-                ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 16),
+                onPressed: () => setState(() => _aiSummary = null),
+                visualDensity: VisualDensity.compact,
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            _aiSummary ?? '',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              height: 1.6,
-              fontSize: 13,
-            ),
-          ),
+          const SizedBox(height: 8),
+          Text(_aiSummary ?? '', style: const TextStyle(fontSize: 13, height: 1.5)),
         ],
+      ),
+    );
+  }
+}
+
+class _StudyAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _StudyAction({required this.icon, required this.label, required this.color, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(height: 4),
+            Text(label, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 10)),
+          ],
+        ),
       ),
     );
   }
